@@ -2,8 +2,8 @@ import React, { useEffect, useState, useRef } from 'react';
 import exifr from 'exifr';
 import './Report.css';
 import { dbService } from '../api/db';
-import { analyzeImage } from '../api/ai';
-import { detectAdministrativeArea, GIS_ERRORS } from '../api/gis';
+import { analyzeImage, analyzeReportText } from '../api/ai';
+import { detectAdministrativeArea, getNearbyPlaces, GIS_ERRORS } from '../api/gis';
 import { civicIssues } from '../constants/civicIssues';
 import VoiceInput from './VoiceInput';
 import { useLanguage } from '../context/LanguageContext';
@@ -12,63 +12,63 @@ const Report = ({ currentUser }) => {
   console.log("Report component rendering...");
   const { language, isHindi, t } = useLanguage();
   try {
-    
-    
-    
+
+
+
 
     const [formData, setFormData] = useState({
-      title: '', 
+      title: '',
       issueType: '',
       issue: '',
       image: null
     });
     const [userName, setUserName] = useState('');
     const [showSuccess, setShowSuccess] = useState(false);
-    const [coords, setCoords] = useState(null); 
+    const [coords, setCoords] = useState(null);
     const [exifMessage, setExifMessage] = useState('');
     const [isParsingExif, setIsParsingExif] = useState(false);
     const [usedLiveLocation, setUsedLiveLocation] = useState(false);
-    const [address, setAddress] = useState(null); 
+    const [address, setAddress] = useState(null);
     const [isResolvingAddress, setIsResolvingAddress] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-    const [isAnalyzing, setIsAnalyzing] = useState(false); 
-    const [warningMessage, setWarningMessage] = useState(''); 
-
-    
+    const [isAnalyzing, setIsAnalyzing] = useState(false);
+    const [warningMessage, setWarningMessage] = useState('');
 
 
 
-    
+
+
+
 
 
     const [gisLoading, setGisLoading] = useState(false);
     const [gisError, setGisError] = useState(null);
     const [gisData, setGisData] = useState(null);
 
-    
-    const [nearbyReports, setNearbyReports] = useState([]); 
-    const [selectedExistingId, setSelectedExistingId] = useState(null); 
-    const [isAiFilled, setIsAiFilled] = useState(false); 
-    const [userUpvotes, setUserUpvotes] = useState(() => loadUserUpvotes()); 
-    const [userDownvotes, setUserDownvotes] = useState(() => loadUserDownvotes()); 
 
-    
+    const [nearbyReports, setNearbyReports] = useState([]);
+    const [selectedExistingId, setSelectedExistingId] = useState(null);
+    const [isAiFilled, setIsAiFilled] = useState(false);
+    const [userUpvotes, setUserUpvotes] = useState(() => loadUserUpvotes());
+    const [userDownvotes, setUserDownvotes] = useState(() => loadUserDownvotes());
+
+
     const [isCameraOpen, setIsCameraOpen] = useState(false);
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
     const [cameraStream, setCameraStream] = useState(null);
-    const [duplicateMatch, setDuplicateMatch] = useState(null); 
+    const [duplicateMatch, setDuplicateMatch] = useState(null);
     const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
 
-    
+
     useEffect(() => {
       if (currentUser) {
         setUserName(currentUser.name || 'Citizen');
       }
     }, [currentUser]);
 
-    
+
     useEffect(() => {
       const initLocation = async () => {
         const loc = await tryGetLiveLocation();
@@ -80,7 +80,7 @@ const Report = ({ currentUser }) => {
       initLocation();
     }, []);
 
-    
+
     useEffect(() => {
       if (!coords) {
         setNearbyReports([]);
@@ -89,11 +89,11 @@ const Report = ({ currentUser }) => {
 
       const fetchReports = async () => {
         const all = await dbService.getReports();
-        const RADIUS_M = 1000; 
+        const RADIUS_M = 1000;
         const filtered = all
           .map(r => {
-            
-            
+
+
             let rCoords = r.coords;
             if (!rCoords && r.lat && r.lng) {
               rCoords = { lat: r.lat, lng: r.lng };
@@ -106,7 +106,7 @@ const Report = ({ currentUser }) => {
             return {
               ...r,
               coords: rCoords,
-              id: r.$id, 
+              id: r.$id,
               _distanceMeters: distanceMeters(coords, rCoords)
             };
           })
@@ -115,27 +115,27 @@ const Report = ({ currentUser }) => {
             if (!formData.issueType) return true;
             return String(r.issueTypeId || '') === String(formData.issueType);
           })
-          
+
           .filter(r => !userUpvotes.includes(r.id) && !userDownvotes.includes(r.id))
           .sort((a, b) => a._distanceMeters - b._distanceMeters)
           .slice(0, 10);
         setNearbyReports(filtered);
       };
 
-      
+
       fetchReports();
     }, [coords, formData.issueType]);
 
-    
+
     const findNearbyReportsForCheck = async (checkCoords, issueTypeId = null) => {
       if (!checkCoords) return [];
       const all = await dbService.getReports(1000);
-      const RADIUS_M = 150; 
+      const RADIUS_M = 150;
       console.log("DEBUG: All reports count:", all.length);
       const candidates = all
         .map(r => {
-          
-          
+
+
           let rCoords = r.coords;
           if (!rCoords && r.lat && r.lng) {
             rCoords = { lat: r.lat, lng: r.lng };
@@ -150,14 +150,14 @@ const Report = ({ currentUser }) => {
             _distanceMeters: distanceMeters(checkCoords, rCoords)
           };
         })
-        .filter(r => r && r._distanceMeters <= RADIUS_M && r.imageId) 
+        .filter(r => r && r._distanceMeters <= RADIUS_M && r.imageId)
         .filter(r => {
-          
+
           if (!issueTypeId) return true;
           return String(r.issueTypeId || '') === String(issueTypeId);
         })
         .sort((a, b) => a._distanceMeters - b._distanceMeters)
-        .slice(0, 5); 
+        .slice(0, 5);
 
       console.log("DEBUG: Candidates found for duplicate check:", candidates.map(c => ({ id: c.id, dist: c._distanceMeters, type: c.issueTypeId })));
       return candidates;
@@ -174,19 +174,19 @@ const Report = ({ currentUser }) => {
 
       const hasDownvoted = userDownvotes.includes(id);
 
-      
+
       const newUpvotes = (report.upvotes || 0) + 1;
       const newDownvotes = hasDownvoted ? Math.max((report.downvotes || 0) - 1, 0) : (report.downvotes || 0);
 
       setNearbyReports(prev => prev.map(r => r.id === id ? { ...r, upvotes: newUpvotes, downvotes: newDownvotes } : r));
 
-      
+
       const newUpvoteList = [...userUpvotes, id];
       saveUserUpvotes(newUpvoteList);
       setUserUpvotes(newUpvoteList);
 
 
-      
+
 
       if (hasDownvoted) {
         const newDownvoteList = userDownvotes.filter(dId => dId !== id);
@@ -194,16 +194,16 @@ const Report = ({ currentUser }) => {
         setUserDownvotes(newDownvoteList);
       }
 
-      setSelectedExistingId(id); 
+      setSelectedExistingId(id);
 
-      
+
       try {
         await dbService.updateReport(id, { upvotes: newUpvotes, downvotes: newDownvotes });
       } catch (error) {
-        
+
         console.error("Upvote failed", error);
         setNearbyReports(prev => prev.map(r => r.id === id ? { ...r, upvotes: report.upvotes, downvotes: report.downvotes } : r));
-        setUserUpvotes(prev => prev.filter(uId => uId !== id)); 
+        setUserUpvotes(prev => prev.filter(uId => uId !== id));
       }
     }
 
@@ -216,13 +216,13 @@ const Report = ({ currentUser }) => {
       if (!report) return;
 
       const hasUpvoted = userUpvotes.includes(id);
-      
+
       const newDownvotes = (report.downvotes || 0) + 1;
       const newUpvotes = hasUpvoted ? Math.max((report.upvotes || 0) - 1, 0) : (report.upvotes || 0);
 
       setNearbyReports(prev => prev.map(r => r.id === id ? { ...r, upvotes: newUpvotes, downvotes: newDownvotes } : r));
 
-      
+
       const newDownvoteList = [...userDownvotes, id];
       saveUserDownvotes(newDownvoteList);
       setUserDownvotes(newDownvoteList);
@@ -233,16 +233,16 @@ const Report = ({ currentUser }) => {
         setUserUpvotes(newUpvoteList);
       }
 
-      setSelectedExistingId(id); 
+      setSelectedExistingId(id);
 
-      
+
       try {
         await dbService.updateReport(id, { downvotes: newDownvotes, upvotes: newUpvotes });
       } catch (error) {
         console.error("Downvote failed", error);
-        
+
         setNearbyReports(prev => prev.map(r => r.id === id ? { ...r, upvotes: report.upvotes, downvotes: report.downvotes } : r));
-        setUserDownvotes(prev => prev.filter(dId => dId !== id)); 
+        setUserDownvotes(prev => prev.filter(dId => dId !== id));
       }
     }
 
@@ -271,17 +271,17 @@ const Report = ({ currentUser }) => {
       }));
 
       if (name === 'image' && files && files[0]) {
-        
+
         processImage(files[0]);
       }
     };
 
     const processImage = async (file) => {
-      
+
       setIsParsingExif(true);
       setExifMessage('Reading photo location…');
-      
-      
+
+
       setUsedLiveLocation(false);
 
       let newCoords = null;
@@ -293,7 +293,7 @@ const Report = ({ currentUser }) => {
           setCoords(newCoords);
           setExifMessage('Location found from photo.');
         } else {
-          
+
           const live = await tryGetLiveLocation();
           if (live) {
             newCoords = live;
@@ -301,7 +301,7 @@ const Report = ({ currentUser }) => {
             setUsedLiveLocation(true);
             setExifMessage('Using current location (no GPS data in photo).');
           } else if (coords) {
-            
+
             newCoords = coords;
             setExifMessage('Using previously detected location.');
           } else {
@@ -317,7 +317,7 @@ const Report = ({ currentUser }) => {
           setUsedLiveLocation(true);
           setExifMessage('Using current location (photo metadata unreadable).');
         } else if (coords) {
-          
+
           newCoords = coords;
           setExifMessage('Using previously detected location.');
         } else {
@@ -327,13 +327,13 @@ const Report = ({ currentUser }) => {
         setIsParsingExif(false);
       }
 
-      
+
       setIsAnalyzing(true);
       let analysis = null;
       let aiFile = file;
 
       try {
-        
+
         if (file.size > 1024 * 1024) {
           try {
             aiFile = await resizeImage(file);
@@ -342,12 +342,12 @@ const Report = ({ currentUser }) => {
           }
         }
 
-        
+
         analysis = await analyzeImage(aiFile, language === 'hi' ? 'hi' : 'en');
-        
+
 
         if (analysis) {
-          
+
           if (analysis.category === "Not a Civic Issue") {
             setWarningMessage("⚠️ This image does not appear to be related to a civic issue. Please upload a relevant photo.");
             setFormData(prev => ({ ...prev, image: null, title: '', issue: '', issueType: '' }));
@@ -356,7 +356,7 @@ const Report = ({ currentUser }) => {
             return;
           }
 
-          
+
           let matchedIssueId = '';
           let matchedIssueTitle = '';
 
@@ -394,26 +394,26 @@ const Report = ({ currentUser }) => {
           setWarningMessage("Could not analyze image. Please fill details manually.");
         }
       } finally {
-        
+
         if (!analysis) {
           setIsAnalyzing(false);
           return;
         }
       }
 
-      
+
       if (newCoords && analysis) {
         console.log("DEBUG: Starting duplicate check (Text) at coords:", newCoords);
         setIsCheckingDuplicate(true);
         try {
-          const candidates = await findNearbyReportsForCheck(newCoords, formData.issueType); 
+          const candidates = await findNearbyReportsForCheck(newCoords, formData.issueType);
           if (candidates.length > 0) {
             console.log("DEBUG: Candidates exist, running Text comparison...");
 
-            
+
             const { detectDuplicateText } = await import('../api/ai');
 
-            
+
             const dupResult = await detectDuplicateText(analysis, candidates);
             console.log("DEBUG: AI Text Duplicate Result:", dupResult);
 
@@ -424,7 +424,7 @@ const Report = ({ currentUser }) => {
                 setDuplicateMatch({ issue: matchedIssue, reason: dupResult.reason });
                 setIsCheckingDuplicate(false);
                 setIsAnalyzing(false);
-                return; 
+                return;
               }
             }
           } else {
@@ -440,11 +440,11 @@ const Report = ({ currentUser }) => {
       setIsAnalyzing(false);
     };
 
-    
+
     useEffect(() => {
       let abort = false;
 
-      
+
       async function reverseGeocode(lat, lng) {
         setIsResolvingAddress(true);
         try {
@@ -466,7 +466,7 @@ const Report = ({ currentUser }) => {
 
           const result = data.results[0];
           if (result) {
-            
+
             let streetNumber = '', route = '', neighborhood = '', sublocality = '';
             let city = '', postcode = '', state = '', district = '';
             let establishment = '', premise = '';
@@ -493,7 +493,7 @@ const Report = ({ currentUser }) => {
               }
             });
 
-            
+
             let areaParts = [];
             if (establishment) areaParts.push(establishment);
             if (premise) areaParts.push(premise);
@@ -502,7 +502,7 @@ const Report = ({ currentUser }) => {
             if (neighborhood) areaParts.push(neighborhood);
             if (sublocality) areaParts.push(sublocality);
 
-            
+
             areaParts = [...new Set(areaParts)].filter(part => {
               if (!part) return false;
               const p = part.toLowerCase();
@@ -514,12 +514,12 @@ const Report = ({ currentUser }) => {
 
             let area = areaParts.join(', ');
 
-            
+
             if ((!area || area.includes('+')) && result.formatted_address) {
-              
+
               const parts = result.formatted_address.split(',').map(p => p.trim());
 
-              
+
               const filteredParts = parts.filter(part => {
                 const p = part.toLowerCase();
                 const c = city.toLowerCase();
@@ -527,7 +527,7 @@ const Report = ({ currentUser }) => {
                 const d = district.toLowerCase();
                 const pc = postcode.toLowerCase();
 
-                
+
                 const isCity = c && (p === c || p.includes(c));
                 const isState = s && (p === s || p.includes(s));
                 const isDistrict = d && (p === d || p.includes(d));
@@ -553,7 +553,7 @@ const Report = ({ currentUser }) => {
         }
       }
 
-      
+
       async function fetchGisData(lat, lng) {
         setGisLoading(true);
         setGisError(null);
@@ -587,14 +587,14 @@ const Report = ({ currentUser }) => {
     }, [coords]);
 
     const startCamera = async () => {
-      setWarningMessage(''); 
+      setWarningMessage('');
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: 'environment' }
         });
         setCameraStream(stream);
         setIsCameraOpen(true);
-        
+
         setTimeout(() => {
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
@@ -620,22 +620,22 @@ const Report = ({ currentUser }) => {
         const canvas = canvasRef.current;
         const context = canvas.getContext('2d');
 
-        
+
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
 
-        
+
         context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-        
+
         canvas.toBlob(async (blob) => {
           const file = new File([blob], "captured_photo.jpg", { type: "image/jpeg" });
 
-          
+
           setFormData(prev => ({ ...prev, image: file }));
           stopCamera();
 
-          
+
           await processImage(file);
 
         }, 'image/jpeg', 0.8);
@@ -654,10 +654,10 @@ const Report = ({ currentUser }) => {
       return `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${lat},${lng}`;
     };
 
-    
+
     function distanceMeters(c1, c2) {
       if (!c1 || !c2) return Infinity;
-      const R = 6371e3; 
+      const R = 6371e3;
       const φ1 = c1.lat * Math.PI / 180;
       const φ2 = c2.lat * Math.PI / 180;
       const Δφ = (c2.lat - c1.lat) * Math.PI / 180;
@@ -678,13 +678,13 @@ const Report = ({ currentUser }) => {
 
     function getCurrentUserPhone() {
       try {
-        
+
         if (currentUser?.phone) {
           console.log('📱 Using phone from currentUser:', currentUser.phone);
           return currentUser.phone;
         }
 
-        
+
         const user = JSON.parse(localStorage.getItem('cc_user'));
         const phone = user?.phone || localStorage.getItem('cc_user_phone');
         console.log('📱 Using phone from localStorage:', phone);
@@ -710,18 +710,18 @@ const Report = ({ currentUser }) => {
       } catch (e) { }
     }
 
-    
+
     async function handleDuplicateUpvote(duplicateIssue) {
       const issueId = duplicateIssue.id;
 
-      
+
       if (userUpvotes.includes(issueId)) {
         console.log("Already upvoted this issue");
         return;
       }
 
       try {
-        
+
         const currentIssue = await dbService.getReportById(issueId);
         if (!currentIssue) {
           console.error("Issue not found");
@@ -732,13 +732,13 @@ const Report = ({ currentUser }) => {
         const newUpvotes = (currentIssue.upvotes || 0) + 1;
         const newDownvotes = hasDownvoted ? Math.max((currentIssue.downvotes || 0) - 1, 0) : (currentIssue.downvotes || 0);
 
-        
+
         await dbService.updateReport(issueId, {
           upvotes: newUpvotes,
           downvotes: newDownvotes
         });
 
-        
+
         const newUpvoteList = [...userUpvotes, issueId];
         saveUserUpvotes(newUpvoteList);
         setUserUpvotes(newUpvoteList);
@@ -808,18 +808,18 @@ const Report = ({ currentUser }) => {
 
     const handleSubmit = async (e) => {
       e.preventDefault();
-      
+
       if (selectedExistingId) {
         setShowSuccess(true);
         setTimeout(() => setShowSuccess(false), 3000);
         return;
       }
 
-      
+
       const selectedIssue = civicIssues.find(issue => issue.id === parseInt(formData.issueType));
       const issueTypeText = selectedIssue ? selectedIssue.title : 'Unknown Issue';
 
-      
+
       try {
         if (coords) {
           let imageId = null;
@@ -832,7 +832,7 @@ const Report = ({ currentUser }) => {
                 fileToUpload = new File([blob], `report_${Date.now()}.jpg`, { type: 'image/jpeg' });
               }
 
-              
+
               try {
                 if (fileToUpload instanceof File) {
                   fileToUpload = await resizeImage(fileToUpload);
@@ -846,29 +846,60 @@ const Report = ({ currentUser }) => {
             } catch (imgErr) {
               console.error("Image upload failed:", imgErr);
               alert("Failed to upload image (Network Error). Creating report without image.");
-              
-              
+
+
             }
           }
 
+
+
+          // LOCATIONAL CONTEXT
+          let locationContext = '';
+          try {
+            const places = await getNearbyPlaces(coords.lat, coords.lng);
+            if (places.length > 0) {
+              locationContext = "Nearby: " + places.map(p => `${p.name} (${p.type})`).join(', ');
+            }
+          } catch (locErr) {
+            console.warn("Locational Context failed:", locErr);
+          }
+
+          // AI TEXT ANALYSIS
+          let aiAnalysis = {};
+          try {
+            aiAnalysis = await analyzeReportText(
+              formData.title || issueTypeText,
+              formData.issue || '',
+              locationContext
+            );
+          } catch (aiErr) {
+            console.warn("AI Text Analysis failed in component:", aiErr);
+          }
+
           const newReport = {
-            name: userName || 'Anonymous', 
+            name: userName || 'Anonymous',
             issueTypeId: formData.issueType || null,
-            issueTitle: formData.title || issueTypeText, 
+            issueTitle: formData.title || issueTypeText,
             description: formData.issue || '',
             lat: coords.lat,
             lng: coords.lng,
             address: address ? JSON.stringify(address) : null,
-            
+
             gisData: gisData ? JSON.stringify(gisData) : null,
-            
+
             district: (gisData && gisData.areaName) ? gisData.areaName : (address ? address.district : null),
             state: address ? address.state : null,
             upvotes: 0,
             status: 'open',
             reporterPhone: getCurrentUserPhone() || '',
-            imageId: imageId, 
-            reportDate: new Date().toISOString()
+            imageId: imageId,
+            reportDate: new Date().toISOString(),
+
+            // New AI Fields
+            sentiment: aiAnalysis.sentiment || 'Neutral',
+            urgency: aiAnalysis.urgency || 'Medium',
+            qualityScore: aiAnalysis.qualityScore || 50,
+            aiSummary: aiAnalysis.summary || ''
           };
 
           console.log('📝 Creating report with phone:', newReport.reporterPhone);
@@ -889,7 +920,7 @@ const Report = ({ currentUser }) => {
       setUsedLiveLocation(false);
       setNearbyReports([]);
       setSelectedExistingId(null);
-      setGisData(null); 
+      setGisData(null);
 
       setTimeout(() => {
         setShowSuccess(false);
@@ -900,19 +931,25 @@ const Report = ({ currentUser }) => {
       <div className="report">
         <section className="report-form">
           <h1>Report a Civic Issue</h1>
+          <div className="demo-notice-banner">
+            <span className="demo-notice-icon">🚀</span>
+            <div className="demo-notice-text">
+              <strong>Demo / Review Mode</strong> — This is the deployed preview link. Sign-in &amp; Sign-up has been temporarily paused so that everyone can explore and test the app freely without logging in.
+            </div>
+          </div>
           <form onSubmit={handleSubmit}>
-            {}
+            { }
 
             <label>Evidence Photo</label>
 
-            {}
+            { }
             <div className="camera-section">
               {!isCameraOpen && !formData.image && (
                 <div className="camera-start">
                   <button type="button" className="btn-camera btn-primary" onClick={startCamera}>
                     📸 Take Real-time Photo
                   </button>
-                  {}
+                  { }
                 </div>
               )}
 
@@ -944,7 +981,7 @@ const Report = ({ currentUser }) => {
             </div>
 
 
-            {}
+            { }
             {
               warningMessage && (
                 <div className="warning-banner">
@@ -979,7 +1016,7 @@ const Report = ({ currentUser }) => {
                     </div>
                   )}
 
-                  {}
+                  { }
                   {gisLoading && <div className="gis-status">Fetching official area data...</div>}
                   {(gisData || (address && address.district)) && (
                     <div className={`gis-info ${gisData ? (gisData.confidence === 'low' ? 'gis-warning' : 'gis-success') : 'gis-warning'}`}>
@@ -1147,7 +1184,7 @@ const Report = ({ currentUser }) => {
             </div>
           )}
         </section >
-        {}
+        { }
         {
           duplicateMatch && (
             <div className="duplicate-overlay">
@@ -1241,12 +1278,12 @@ function saveUserUpvotes(ids) {
   try {
     localStorage.setItem('cc_user_upvotes', JSON.stringify(ids));
   } catch (_e) {
-    
+
   }
 }
 
 function distanceMeters(a, b) {
-  
+
   const R = 6371000;
   const dLat = toRad(b.lat - a.lat);
   const dLon = toRad(b.lng - a.lng);
@@ -1272,7 +1309,7 @@ function saveUserDownvotes(ids) {
   try {
     localStorage.setItem('cc_user_downvotes', JSON.stringify(ids));
   } catch (_e) {
-    
+
   }
 }
 

@@ -18,24 +18,20 @@ const Wallet = () => {
             try {
                 
                 const { data: { user: authUser } } = await supabase.auth.getUser();
-                if (!authUser) {
-                    navigate('/');
-                    return;
-                }
 
                 
-                const userPromise = authUser.phone
+                const userPromise = authUser?.phone
                     ? dbService.getUserByPhone(authUser.phone)
                     : Promise.resolve(null);
 
-                const reportsPromise = authUser.phone
+                const reportsPromise = authUser?.phone
                     ? dbService.getReportsByUser(authUser.phone)
                     : Promise.resolve([]);
 
                 const [dbUser, reports] = await Promise.all([userPromise, reportsPromise]);
 
                 
-                let userData = { ...authUser };
+                let userData = authUser ? { ...authUser } : {};
                 if (dbUser) {
                     userData = { ...userData, ...dbUser };
                 }
@@ -65,6 +61,12 @@ const Wallet = () => {
                     <span style={{ fontSize: '2rem' }}>💰</span> JanVani Wallet
                 </h1>
 
+                <div className="demo-notice-banner" style={{marginBottom:'1.5rem'}}>
+                  <span className="demo-notice-icon">🔐</span>
+                  <div className="demo-notice-text">
+                    <strong>JanWallet — Demo / Review Mode</strong> — Sign-in &amp; Sign-up has been temporarily paused for this preview. In the live app, your wallet balance and reward history are linked to your personal account after login.
+                  </div>
+                </div>
                 {}
                 <div className="wallet-card" style={{
                     background: 'linear-gradient(135deg, #138808 0%, #2ecc71 100%)',

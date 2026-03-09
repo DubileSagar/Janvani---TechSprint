@@ -9,7 +9,7 @@ export async function analyzeImage(imageFile, language = 'en') {
         try {
             const model = genAI.getGenerativeModel({ model: modelName });
 
-            
+
             const base64Data = await fileToGenerativePart(imageFile);
 
             const langInstruction = language === 'hi'
@@ -30,12 +30,12 @@ export async function analyzeImage(imageFile, language = 'en') {
             const text = response.text();
 
             try {
-                
+
                 const cleanedText = text.replace(/```json/g, '').replace(/```/g, '').trim();
                 return JSON.parse(cleanedText);
             } catch (e) {
                 console.error("Failed to parse AI response", text);
-                
+
                 return {
                     title: "Reported Issue",
                     description: text.substring(0, 200)
@@ -43,11 +43,11 @@ export async function analyzeImage(imageFile, language = 'en') {
             }
         } catch (error) {
             console.warn(`Model ${modelName} failed:`, error.message);
-            
+
             if (modelName === modelsToTry[modelsToTry.length - 1]) {
                 throw error;
             }
-            
+
         }
     }
 }
@@ -80,10 +80,10 @@ export async function detectDuplicateIssue(newImageFile, candidateIssues) {
     try {
         const model = genAI.getGenerativeModel({ model: modelName });
 
-        
+
         const newImagePart = await fileToGenerativePart(newImageFile);
 
-        
+
         const candidateParts = [];
         const validCandidates = [];
 
@@ -93,7 +93,7 @@ export async function detectDuplicateIssue(newImageFile, candidateIssues) {
                 const response = await fetch(candidate.imageUrl);
                 const blob = await response.blob();
 
-                
+
                 const arrayBuffer = await blob.arrayBuffer();
                 const base64Data = Buffer.from(arrayBuffer).toString('base64');
 
@@ -114,7 +114,7 @@ export async function detectDuplicateIssue(newImageFile, candidateIssues) {
             return { isDuplicate: false, matchedIssueId: null, reason: "No valid candidate images to compare" };
         }
 
-        
+
         const promptText = `
 Analyze the "New Image" (Image #1) and compare it against the Candidate Images (Image #2 onward).
 You are comparing CIVIC ISSUES (infrastructure problems).
@@ -169,8 +169,8 @@ CRITICAL RULES:
 
         console.log("🤖 AI Analysis Raw Output:", text);
 
-        
-        
+
+
         const jsonMatch = text.match(/\{[\s\S]*\}/);
         if (!jsonMatch) {
             console.warn("Could not find JSON in AI response:", text);
@@ -179,24 +179,24 @@ CRITICAL RULES:
 
         const json = JSON.parse(jsonMatch[0]);
 
-        
+
         if (typeof json.matchFound !== 'boolean' || !json.similarityScore) {
             console.warn("Invalid AI response structure:", json);
             return { isDuplicate: false, matchedIssueId: null, reason: "Invalid AI response structure from Gemini" };
         }
 
-        
 
-        
+
+
         const hasPassingScore = json.similarityScore >= 85;
 
-        
-        
-        
+
+
+
         const structuralDiffs = json.structuralDifferences || [];
         const hasCriticalDiffs = structuralDiffs.length > 0 && json.similarityScore < 90;
 
-        
+
         const specificFeatures = (json.matchingFeatures || []).filter(f => {
             const lower = f.toLowerCase();
             const genericTerms = ['both are', 'similar', 'same type', 'background', 'generic'];
@@ -206,9 +206,9 @@ CRITICAL RULES:
 
         console.log(`🔍 Validation: Score ${json.similarityScore} (Pass: ${hasPassingScore}), Diffs: ${structuralDiffs.length} (Critical: ${hasCriticalDiffs}), Features: ${specificFeatures.length}`);
 
-        
-        
-        
+
+
+
         const isDuplicate = json.matchFound && hasPassingScore && !hasCriticalDiffs;
 
         if (isDuplicate) {
@@ -235,6 +235,7 @@ CRITICAL RULES:
         return { isDuplicate: false, matchedIssueId: null, reason: `AI Error: ${error.message}` };
     }
 }
+
 
 
 export async function detectDuplicateText(newAnalysis, candidateIssues) {
@@ -284,7 +285,7 @@ export async function detectDuplicateText(newAnalysis, candidateIssues) {
         const response = await result.response;
         const text = response.text();
 
-        
+
         const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
         const json = JSON.parse(cleanText);
 
@@ -307,5 +308,42 @@ export async function detectDuplicateText(newAnalysis, candidateIssues) {
     } catch (error) {
         console.error("Text Duplicate Detection Failed:", error);
         return { isDuplicate: false, matchedIssueId: null, reason: "AI Error" };
+    }
+}
+
+export async function analyzeReportText(title, description, locationContext = '') {
+    const modelName = "gemini-2.5-flash";
+    try {
+        const model = genAI.getGenerativeModel({ model: modelName });
+        const prompt = `
+        Analyze this civic issue report.
+        Title: "${title}"
+        Description: "${description}"
+        Location Context: "${locationContext}"
+
+        Provide a JSON analysis with:
+        - "sentiment": "Negative", "Neutral", "Positive", "Frustrated", or "Urgent"
+        - "urgency": "Low", "Medium", "High", or "Critical"
+        - "qualityScore": Number 0-100 based on how clear and actionable the report is.
+        - "summary": A 1-sentence summary for admins.
+
+        Rules:
+        - Critical urgency if safety is at risk (e.g. open manhole, live wire) OR if near a School/Hospital.
+        - High urgency if significantly blocking traffic or health hazard OR on a Main Road.
+        - Low urgency for cosmetic issues (e.g. peeling paint).
+        
+        Location Context Logic:
+        - If "School", "College", "Hospital", "Clinic" is in Location Context -> BOOST Urgency.
+        - If "Main Road", "Highway", "Station" is in Location Context -> BOOST Urgency (High Traffic).
+        `;
+
+        const result = await model.generateContent(prompt);
+        const response = await result.response;
+        const text = response.text();
+        const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
+        return JSON.parse(cleanText);
+    } catch (error) {
+        console.error("AI Text Analysis Failed:", error);
+        return { sentiment: "Neutral", urgency: "Medium", qualityScore: 50, summary: "Analysis failed." };
     }
 }

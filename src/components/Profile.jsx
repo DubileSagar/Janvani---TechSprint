@@ -98,7 +98,7 @@ const Profile = ({ currentUser }) => {
                 }
             } catch (e) {
                 console.error("Failed to load profile", e);
-                navigate('/');
+                console.error('Could not load user, showing demo view.');
             } finally {
                 setLoading(false);
             }
@@ -238,6 +238,13 @@ const Profile = ({ currentUser }) => {
     return (
         <div className="profile-page">
             <div className="dashboard-grid">
+            <div className="demo-notice-banner" style={{marginBottom:'1.5rem'}}>
+              <span className="demo-notice-icon">👤</span>
+              <div className="demo-notice-text">
+                <strong>Profile — Demo / Review Mode</strong> — Sign-in &amp; Sign-up has been temporarily paused for this preview. In the live app, your profile is personalised with your name, phone number, and location after login.
+              </div>
+            </div>
+
 
                 { }
                 <aside className="profile-sidebar">

@@ -29,18 +29,18 @@ export const GIS_ERRORS = {
 export async function detectAdministrativeArea(lat, lon) {
     let lastError = null;
 
-    
+
     for (const layer of LAYERS) {
         try {
             console.log(`Querying GIS Layer: ${layer.name}...`);
 
-            
+
             const serverResult = await queryArcGISServer(layer.url, lat, lon);
 
-            
+
             if (serverResult) {
                 const name = serverResult.areaName;
-                
+
                 if (name && !name.includes("Unknown Area") && name.toUpperCase() !== 'UNRESTRICTED') {
                     return { ...serverResult, confidence: 'high', source: layer.name };
                 } else {
@@ -53,8 +53,8 @@ export async function detectAdministrativeArea(lat, lon) {
         }
     }
 
-    
-    
+
+
     try {
         console.log("Attempting client-side fallback on primary layer...");
         const fallbackResult = await performClientSideCheck(LAYERS[0].url, lat, lon);
@@ -71,7 +71,7 @@ export async function detectAdministrativeArea(lat, lon) {
 }
 
 async function queryArcGISServer(layerUrl, lat, lon) {
-    
+
     const queryUrl = `${layerUrl}/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&f=geojson`;
 
     const response = await fetch(queryUrl);
@@ -83,13 +83,13 @@ async function queryArcGISServer(layerUrl, lat, lon) {
         return null;
     }
 
-    
+
     return formatResult(data.features[0]);
 }
 
 async function performClientSideCheck(layerUrl, lat, lon) {
-    
-    
+
+
     const queryUrl = `${layerUrl}/query?where=1=1&outFields=*&f=geojson`;
     const response = await fetch(queryUrl);
     if (!response.ok) throw new Error("Failed to download layer for fallback");
@@ -101,7 +101,7 @@ async function performClientSideCheck(layerUrl, lat, lon) {
 
     const point = turf.point([lon, lat]);
 
-    
+
     const containing = geojson.features.filter(feature =>
         turf.booleanPointInPolygon(point, feature)
     );
@@ -111,24 +111,24 @@ async function performClientSideCheck(layerUrl, lat, lon) {
     let alternatives = [];
 
     if (containing.length > 0) {
-        
+
         bestMatch = containing[0];
 
-        
+
         const distToBoundary = getMinDistanceToBoundary(point, bestMatch);
 
         if (distToBoundary <= 10) {
             confidence = 'low';
-            
+
             alternatives = findNearbyPolygons(point, geojson.features, bestMatch);
         } else if (containing.length > 1) {
-            
-            confidence = 'low'; 
+
+            confidence = 'low';
             alternatives = containing.slice(1).map(formatResult);
         }
 
     } else {
-        
+
         const nearest = findNearestPolygon(point, geojson.features);
 
         if (nearest && nearest.distance <= 10) {
@@ -148,7 +148,7 @@ async function performClientSideCheck(layerUrl, lat, lon) {
 }
 
 function getMinDistanceToBoundary(point, polygonFeature) {
-    
+
     const lines = turf.polygonToLine(polygonFeature);
     const lineFeatures = lines.type === 'FeatureCollection' ? lines.features : [lines];
 
@@ -177,8 +177,8 @@ function findNearestPolygon(point, features) {
 }
 
 function findNearbyPolygons(point, allFeatures, excludeFeature) {
-    
-    
+
+
     const threshold = 20;
 
     return allFeatures.filter(f => {
@@ -191,11 +191,11 @@ function findNearbyPolygons(point, allFeatures, excludeFeature) {
 function formatResult(feature) {
     const props = feature.properties || {};
 
-    
+
     const candidates = [
         'name', 'NAME', 'Name',
         'district', 'DISTRICT', 'District',
-        'dstrctnam', 'DSTRCTNAM', 
+        'dstrctnam', 'DSTRCTNAM',
         'dtname', 'DTNAME',
         'stname', 'STNAME',
         'admin_level_2',
@@ -214,7 +214,7 @@ function formatResult(feature) {
         }
     }
 
-    
+
     if (!name) {
         const nameKey = Object.keys(props).find(k => k.toLowerCase().includes('name'));
         if (nameKey) {
@@ -225,7 +225,7 @@ function formatResult(feature) {
         }
     }
 
-    
+
     if (!name) {
         const keys = Object.keys(props).join(', ');
         name = `Unknown Area (Keys: ${keys})`;
@@ -237,4 +237,52 @@ function formatResult(feature) {
         layerId: 0,
         properties: props
     };
+}
+
+export async function getNearbyPlaces(lat, lng) {
+    // This requires the Google Places API to be enabled on the API Key
+    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+    if (!apiKey || apiKey === 'YOUR_GOOGLE_MAPS_API_KEY') {
+        console.warn("Google Maps API Key missing for Places Text Search");
+        return [];
+    }
+
+    // New API (Places API New) or legacy? Using Text Search (New) or Nearby Search
+    // We'll use a simple proxy-friendly approach if possible, or client-side fetch if CORS allows.
+    // Note: Client-side Google Places API reqs often blocked by CORS if not using the JS SDK.
+    // Ideally use the libraries:places SDK, but here we try a fetch or mock.
+
+    // MOCK-CAPABLE IMPLEMENTATION for now until backend proxy is set up
+    // In a real app, use: window.google.maps.places.PlacesService
+
+    return new Promise((resolve) => {
+        if (!window.google || !window.google.maps || !window.google.maps.places) {
+            console.warn("Google Maps JS SDK not loaded with 'places' library.");
+            resolve([]);
+            return;
+        }
+
+        const mapDiv = document.createElement('div');
+        const service = new window.google.maps.places.PlacesService(mapDiv);
+        const location = new window.google.maps.LatLng(lat, lng);
+
+        const request = {
+            location: location,
+            radius: '200', // 200 meters check
+            type: ['school', 'hospital', 'transit_station', 'gas_station', 'shopping_mall'] // types
+        };
+
+        service.nearbySearch(request, (results, status) => {
+            if (status === window.google.maps.places.PlacesServiceStatus.OK && results) {
+                const simplified = results.slice(0, 3).map(p => ({
+                    name: p.name,
+                    type: p.types && p.types.length > 0 ? p.types[0] : 'place',
+                    vicinity: p.vicinity
+                }));
+                resolve(simplified);
+            } else {
+                resolve([]);
+            }
+        });
+    });
 }

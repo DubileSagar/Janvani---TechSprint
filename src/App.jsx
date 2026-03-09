@@ -156,13 +156,6 @@ function App() {
       sessionStorage.removeItem('cc_user_phone');
       localStorage.removeItem('cc_user_phone');
     } catch (_) { }
-
-    // Protected routes
-    const protectedPaths = ['/report', '/issues', '/profile', '/wallet', '/redeem'];
-    const isOnProtected = protectedPaths.includes(window.location.pathname);
-    if (isOnProtected) {
-      navigate('/login', { replace: true });
-    }
   };
 
   const handleSendOtp = async ({ email }) => {
@@ -305,11 +298,9 @@ function App() {
           </NavLink>
 
           { }
-          {isAuthenticated && (
-            <button className="mobile-menu-btn" onClick={toggleMenu} aria-label="Toggle navigation">
-              {isMenuOpen ? '✕' : '☰'}
-            </button>
-          )}
+          <button className="mobile-menu-btn" onClick={toggleMenu} aria-label="Toggle navigation">
+            {isMenuOpen ? '✕' : '☰'}
+          </button>
 
           <div className={`nav-links ${isMenuOpen ? 'open' : ''}`}>
             <NavLink to="/home" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeMenu}>{t('nav_home')}</NavLink>
@@ -343,14 +334,14 @@ function App() {
           { }
           <Route path="/home" element={<Home />} />
           <Route path="/about" element={<About />} />
-          <Route path="/report" element={<PrivateRoute><Report currentUser={currentUser} /></PrivateRoute>} />
+          <Route path="/report" element={<Report currentUser={currentUser} />} />
           <Route path="/chatbot" element={<Chatbot />} />
-          <Route path="/issues" element={<PrivateRoute><Issues /></PrivateRoute>} />
-          <Route path="/profile" element={<PrivateRoute><Profile currentUser={currentUser} /></PrivateRoute>} />
-          <Route path="/wallet" element={<PrivateRoute><Wallet /></PrivateRoute>} />
-          <Route path="/redeem" element={<PrivateRoute><RedeemPoints /></PrivateRoute>} />
-          <Route path="/certificate" element={<PrivateRoute><Certificate /></PrivateRoute>} /> { }
-          <Route path="/issue/:id" element={<PrivateRoute><IssueDetails /></PrivateRoute>} />
+          <Route path="/issues" element={<Issues />} />
+          <Route path="/profile" element={<Profile currentUser={currentUser} />} />
+          <Route path="/wallet" element={<Wallet />} />
+          <Route path="/redeem" element={<RedeemPoints />} />
+          <Route path="/certificate" element={<Certificate />} />
+          <Route path="/issue/:id" element={<IssueDetails />} />
 
           { }
           <Route path="*" element={<Navigate to="/home" replace />} />
@@ -358,7 +349,7 @@ function App() {
       </div>
 
 
-      {isAuthenticated && <ChatWidget />} { }
+      <ChatWidget /> { }
     </div >
   )
 }

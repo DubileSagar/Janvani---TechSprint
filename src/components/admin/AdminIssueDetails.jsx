@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { dbService } from '../../api/db';
-import '../IssueDetails.css'; 
+import '../IssueDetails.css';
 
 const AdminIssueDetails = () => {
     const { id } = useParams();
@@ -12,7 +12,7 @@ const AdminIssueDetails = () => {
     const [resolutionImageUrl, setResolutionImageUrl] = useState(null);
     const [updating, setUpdating] = useState(false);
 
-    
+
     const [showResolveModal, setShowResolveModal] = useState(false);
     const [resolutionFile, setResolutionFile] = useState(null);
     const [resolutionNote, setResolutionNote] = useState('');
@@ -21,7 +21,7 @@ const AdminIssueDetails = () => {
         const fetchReport = async () => {
             try {
                 const data = await dbService.getReport(id);
-                
+
                 if (typeof data.address === 'string') {
                     try {
                         data.address = JSON.parse(data.address);
@@ -60,7 +60,7 @@ const AdminIssueDetails = () => {
             issueTitle: reportData.issueTitle
         });
 
-        
+
         const phoneNumber = reportData.reporterPhone || reportData.phone || reportData.userPhone;
 
         if (!phoneNumber) {
@@ -76,15 +76,15 @@ const AdminIssueDetails = () => {
         console.log(`📱 Using phone number: ${phoneNumber}`);
 
         try {
-            
-            
+
+
             const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
             const statusUpper = status.toUpperCase();
             const noteText = note ? ` Note: ${note}` : '';
 
-            
-            
+
+
             const titleShort = reportData.issueTitle.length > 30 ? reportData.issueTitle.substring(0, 30) + '...' : reportData.issueTitle;
 
             const message = `Hello ${reportData.name || 'Citizen'}, your issue "${titleShort}" status has been updated to: ${statusUpper}. - जन Vani`;
@@ -125,9 +125,9 @@ const AdminIssueDetails = () => {
         try {
             await dbService.updateReport(report.$id, { status: newStatus });
             setReport(prev => ({ ...prev, status: newStatus }));
-            
+
             sendSmsNotification(report, newStatus);
-            
+
         } catch (error) {
             console.error("Update error:", error);
             alert("Failed to update status.");
@@ -145,10 +145,10 @@ const AdminIssueDetails = () => {
 
         setUpdating(true);
         try {
-            
+
             const fileRes = await dbService.uploadImage(resolutionFile);
 
-            
+
             await dbService.updateReport(report.$id, {
                 status: 'Resolved',
                 resolutionImageId: fileRes.$id,
@@ -162,16 +162,16 @@ const AdminIssueDetails = () => {
                 resolutionNote: resolutionNote
             }));
 
-            
+
             setResolutionImageUrl(dbService.getImageUrl(fileRes.$id));
             setShowResolveModal(false);
 
-            
+
             sendSmsNotification(report, 'Resolved', resolutionNote);
 
 
 
-            
+
             if (report.reporterPhone) {
                 const rewardSuccess = await dbService.addPointsToUser(report.reporterPhone, 50);
                 if (rewardSuccess) alert("Issue resolved and User rewarded 50 points!");
@@ -193,7 +193,7 @@ const AdminIssueDetails = () => {
 
     const currentStatus = (report.status || 'open').toLowerCase();
 
-    
+
     let activeStep = 0;
     if (currentStatus === 'in progress' || currentStatus === 'in-progress') activeStep = 1;
     if (currentStatus === 'resolved') activeStep = 2;
@@ -209,24 +209,24 @@ const AdminIssueDetails = () => {
                 <span className={`status-badge ${report.status}`}>{report.status || 'open'}</span>
             </div>
 
-            {}
+            { }
             <div className="progress-container" style={{ marginBottom: '2rem' }}>
                 <div className="progress-track">
-                    {}
+                    { }
                     <div className={`progress-step ${activeStep >= 0 ? 'active' : ''} ${activeStep > 0 ? 'completed' : ''}`}>
                         <div className="step-icon">{activeStep > 0 ? '✓' : '1'}</div>
                         <div className="step-label">Raised</div>
                     </div>
                     <div className={`progress-line ${activeStep >= 1 ? 'active' : ''}`}></div>
 
-                    {}
+                    { }
                     <div className={`progress-step ${activeStep >= 1 ? 'active' : ''} ${activeStep > 1 ? 'completed' : ''}`}>
                         <div className="step-icon">{activeStep > 1 ? '✓' : '2'}</div>
                         <div className="step-label">In Progress</div>
                     </div>
                     <div className={`progress-line ${activeStep >= 2 ? 'active' : ''}`}></div>
 
-                    {}
+                    { }
                     <div className={`progress-step ${activeStep >= 2 ? 'active' : ''}`}>
                         <div className="step-icon">3</div>
                         <div className="step-label">Resolved</div>
@@ -234,7 +234,7 @@ const AdminIssueDetails = () => {
                 </div>
             </div>
 
-            {}
+            { }
             <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', justifyContent: 'center' }}>
                 {activeStep === 0 && (
                     <button
@@ -270,7 +270,7 @@ const AdminIssueDetails = () => {
                 )}
             </div>
 
-            {}
+            { }
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
                 {imageUrl && (
                     <div className="issue-image-container">
@@ -287,12 +287,54 @@ const AdminIssueDetails = () => {
                 )}
             </div>
 
+
             <div className="details-card">
                 <h2>Details</h2>
                 <div className="detail-row">
                     <span className="label">Description:</span>
                     <span className="value">{report.description || 'No description provided.'}</span>
                 </div>
+                {/* AI INSIGHTS START */}
+                <div className="ai-insights-box" style={{ background: '#f8fafc', padding: '1rem', borderRadius: '8px', margin: '1rem 0', borderLeft: '4px solid #8b5cf6' }}>
+                    <h3 style={{ marginTop: 0, color: '#6d28d9', fontSize: '1.1rem' }}>🤖 AI Insights</h3>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                        <div>
+                            <span style={{ fontSize: '0.9rem', color: '#666' }}>Urgency</span>
+                            <div style={{
+                                fontWeight: 'bold',
+                                color: (report.urgency === 'Critical' || report.urgency === 'High') ? '#ef4444' : '#10b981'
+                            }}>
+                                {report.urgency || 'Not analyzed'}
+                            </div>
+                        </div>
+
+                        <div>
+                            <span style={{ fontSize: '0.9rem', color: '#666' }}>Sentiment</span>
+                            <div style={{ fontWeight: 'bold' }}>
+                                {report.sentiment || 'N/A'}
+                            </div>
+                        </div>
+
+                        <div style={{ gridColumn: '1 / -1' }}>
+                            <span style={{ fontSize: '0.9rem', color: '#666' }}>Quality Score ({report.qualityScore || 0}/100)</span>
+                            <div style={{ height: '8px', background: '#e2e8f0', borderRadius: '4px', marginTop: '4px', overflow: 'hidden' }}>
+                                <div style={{
+                                    height: '100%',
+                                    width: `${report.qualityScore || 0}%`,
+                                    background: (report.qualityScore > 70) ? '#10b981' : (report.qualityScore > 40 ? '#f59e0b' : '#ef4444')
+                                }}></div>
+                            </div>
+                        </div>
+
+                        {report.aiSummary && (
+                            <div style={{ gridColumn: '1 / -1', fontSize: '0.9rem', color: '#444', fontStyle: 'italic' }}>
+                                "{report.aiSummary}"
+                            </div>
+                        )}
+                    </div>
+                </div>
+                {/* AI INSIGHTS END */}
                 <div className="detail-row">
                     <span className="label">Location:</span>
                     <span className="value">
@@ -319,7 +361,7 @@ const AdminIssueDetails = () => {
                 </div>
             </div>
 
-            {}
+            { }
             <div className="details-card" style={{ marginTop: '2rem', borderLeft: '4px solid #3b82f6' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
@@ -346,7 +388,7 @@ const AdminIssueDetails = () => {
                 </div>
             </div>
 
-            {}
+            { }
             {showResolveModal && (
                 <div style={{
                     position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
